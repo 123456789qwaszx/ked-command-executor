@@ -1,17 +1,17 @@
 using MiniYarn;
 
-// ked-presentation-runtime의 DialogueAdvanceDispatcher와 같다(Yarn.Unity → MiniYarn).
+// 원본과 같다(Yarn.Unity → MiniYarn).
 
 public sealed class DialogueAdvanceDispatcher
 {
     private AdvanceGate _gate;
     private DialogueRunner _dialogueRunner;
-    private VNLinePresentationState _linePresentationAdvanceState;
+    private LineDisplayState _lineDisplayState;
 
     public bool IsDialogueRunning =>
         _dialogueRunner != null &&
         _dialogueRunner.IsDialogueRunning;
-    
+
     /// <summary>
     /// 다음 라인을 요청하기 직전, 등가성 하네스의 관측점으로 사용.
     /// </summary>
@@ -20,11 +20,11 @@ public sealed class DialogueAdvanceDispatcher
     public void Initialize(
         AdvanceGate gate,
         DialogueRunner dialogueRunner,
-        VNLinePresentationState linePresentationAdvanceState)
+        LineDisplayState lineDisplayState)
     {
         _gate = gate;
         _dialogueRunner = dialogueRunner;
-        _linePresentationAdvanceState = linePresentationAdvanceState;
+        _lineDisplayState = lineDisplayState;
     }
 
     public void DispatchAdvance() => DispatchAdvance(AdvanceRequestKind.User);
@@ -38,7 +38,7 @@ public sealed class DialogueAdvanceDispatcher
         if (!_dialogueRunner.IsDialogueRunning)
             return true;
 
-        if (!_linePresentationAdvanceState.IsLineFullyShown)
+        if (!_lineDisplayState.IsLineFullyShown)
             return false;
 
         if (!_gate.TryAccept(AdvanceRequestKind.Auto))
@@ -56,7 +56,7 @@ public sealed class DialogueAdvanceDispatcher
         if (!_dialogueRunner.IsDialogueRunning)
             return;
 
-        if (!_linePresentationAdvanceState.IsLineFullyShown)
+        if (!_lineDisplayState.IsLineFullyShown)
         {
             _dialogueRunner.RequestHurryUpLine();
             _gate.AddCooldownSeconds(_gate.GetCooldownAfterHurryUp(kind));

@@ -69,7 +69,8 @@ public sealed class MiniFaceCommand : MiniCommandBase
 }
 
 // 원본 WaitCommand 자리. 무대를 바꾸지 않고 시간만 든다. 언제나 기다리는 명령이라 메인 루틴을 붙든다 —
-// 그동안 사용자의 넘기기는 AdvanceGate가 거절한다(cps_node_busy). 압축되면 OnSkip으로 바로 끝난다.
+// 그동안 넘기기(사람 · 자동 · 빨리 넘기기 · 스킵)는 AdvanceGate가 거절한다(cps_node_busy).
+// 압축이 켜지면 진입 전이면 OnSkip으로, 기다리는 도중이면 그 자리에서 끝난다 — 그래서 빨리 넘기기의 기다림은 한 프레임이다.
 public sealed class MiniPauseCommand : MiniCommandBase
 {
     private readonly float _seconds;
@@ -82,36 +83,7 @@ public sealed class MiniPauseCommand : MiniCommandBase
 
     protected override float Duration => _seconds;
 
+    protected override bool EndsWhenCompressed => true;
+
     protected override void Commit() { }
-}
-
-// stop_bgm — 스텝 수명. 흐르던 BGM(런 수명 커맨드)을 내린다. 볼륨을 줄이고, 끝에 BGM 키를 비운다.
-// BGM 커맨드는 키가 비는 것을 보고 스스로 끝난다.
-public sealed class MiniStopBgmCommand : MiniCommandBase
-{
-    private readonly float _fade;
-    private float _fromVolume;
-
-    public MiniStopBgmCommand(MiniStage stage, MiniStopBgmSpec spec, MiniTrace.Entry trace)
-        : base(stage, spec.wait, trace)
-    {
-        _fade = spec.fade;
-    }
-
-    protected override float Duration => _fade;
-
-    protected override void Begin()
-    {
-        _fromVolume = Stage.BgmVolume;
-        Write(() => Stage.BgmStopping = true);
-    }
-
-    protected override void Apply(float t) => Write(() => Stage.BgmVolume = Mathf.Lerp(_fromVolume, 0f, t));
-
-    protected override void Commit() => Write(() =>
-    {
-        Stage.BgmKey = null;
-        Stage.BgmVolume = 0f;
-        Stage.BgmStopping = false;
-    });
 }

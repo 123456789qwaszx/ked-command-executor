@@ -4,14 +4,13 @@ using System.Globalization;
 using System.Text;
 using UnityEngine;
 
-// 이 샘플의 "무대" — PresentationStage · 캐릭터 리그 자리. 슬롯 셋(위치 · 투명도 · 표정)과 BGM 하나의 상태뿐이고,
+// 이 샘플의 "무대" — PresentationStage · 캐릭터 리그 자리. 슬롯 셋(위치 · 투명도 · 표정)과 BGM 플레이어 하나뿐이고,
 // 그리기는 화면(IMGUI)이 한다. 리그와 연출 자체는 ked-stage-runtime의 몫이고, 여기서 보려는 것은
 // 이 상태에 **누가 언제 썼는가**다.
 //
 // 모든 쓰기는 Write를 거친다. 무대는 쓰는 쪽의 스코프와 스텝을 보고 두 가지 위반을 센다:
 //   stale write — 이미 끝난 세션(이전 CommandRunScope)의 커맨드가 썼다. 롤백 · 종료 뒤에 살아남은 루틴.
 //   late write  — 지금 세션이지만 이미 지나간 스텝의 커맨드가 썼다. 스텝 경계를 넘어 살아남은 메인 루틴.
-//                 런 수명 커맨드(BGM)는 원래 경계를 넘으므로 제외한다.
 public sealed class MiniStage
 {
     public sealed class Slot
@@ -46,9 +45,10 @@ public sealed class MiniStage
     private readonly Dictionary<string, Slot> _byKey = new(StringComparer.Ordinal);
     private readonly MiniTrace _trace;
 
-    public MiniStage(MiniTrace trace)
+    public MiniStage(MiniTrace trace, MonoBehaviour host)
     {
         _trace = trace;
+        Bgm = new MiniBgmPlayer(host);
 
         Add("s1", "Harin", new Color(0.98f, 0.62f, 0.22f));
         Add("s2", "Sigure", new Color(0.30f, 0.74f, 0.90f));
@@ -57,10 +57,8 @@ public sealed class MiniStage
 
     public IReadOnlyList<Slot> Slots => _slots;
 
-    // BGM — 런 수명 커맨드가 쓴다.
-    public string BgmKey;
-    public float BgmVolume;
-    public bool BgmStopping;
+    // BGM — 커맨드는 곡을 정하기만 하고, 소리는 플레이어가 흘린다. 장면 입구 · 줄 머리에서 SceneBgmController가 맞춘다.
+    public MiniBgmPlayer Bgm { get; }
 
     // 지금 세션의 스코프. LifecycleProbe가 세션을 열고 닫을 때 맞춘다.
     public CommandRunScope ActiveScope { get; set; }
@@ -99,7 +97,7 @@ public sealed class MiniStage
                 _trace.Write($"STALE WRITE - [{writer.StepLabel}] {writer.Label} wrote after its session ended");
             }
         }
-        else if (writer.Lifetime != MiniTrace.Lifetime.Run && writer.Step < CurrentStep)
+        else if (writer.Step < CurrentStep)
         {
             if (!writer.FlaggedLate)
             {
@@ -113,15 +111,11 @@ public sealed class MiniStage
         apply();
     }
 
-    // PresentationStage.Clear 자리 — 새 런(열기 · 리플레이)이 시작될 때.
+    // PresentationStage.Clear 자리 — 새 구간(열기 · 리플레이)이 시작될 때. BGM은 건드리지 않는다(SceneBgmController가 Hold).
     public void Clear()
     {
         foreach (Slot slot in _slots)
             slot.Reset();
-
-        BgmKey = null;
-        BgmVolume = 0f;
-        BgmStopping = false;
     }
 
     public void ResetCounters()
@@ -130,7 +124,7 @@ public sealed class MiniStage
         LateWrites = 0;
     }
 
-    // 감사가 비교하는 무대 사진. BGM은 무엇이 흐르는지만 본다(볼륨은 화면 전용).
+    // 감사가 비교하는 무대 사진. BGM은 의도(흘러야 할 곡)를 본다 — 실제 소리는 줄 머리에서 의도를 따라간다.
     public string Snapshot()
     {
         var sb = new StringBuilder();
@@ -138,7 +132,7 @@ public sealed class MiniStage
         foreach (Slot s in _slots)
             AppendSlot(sb, s.Key, s.X, s.Alpha, s.Face);
 
-        AppendBgm(sb, BgmKey);
+        AppendBgm(sb, Bgm.Intent);
         return sb.ToString();
     }
 

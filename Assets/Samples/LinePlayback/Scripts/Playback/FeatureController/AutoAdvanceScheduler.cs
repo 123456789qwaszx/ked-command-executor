@@ -1,21 +1,21 @@
 using System;
 
-// 원본과 같은 일을 한다. 바뀐 곳: Yarn ActionMarkupHandler(MonoBehaviour) 대신 타자기 알림(ITypewriterHandler).
+// 원본과 같은 일을 한다. 바뀐 곳: Yarn ActionMarkupHandler(MonoBehaviour) 대신 타자기 알림(ITypewriterHandler), 보이스 기다림 없음.
 // 줄이 다 보이면 자동 진행 타이머를 건다.
 public sealed class AutoAdvanceScheduler : ITypewriterHandler
 {
-    private VNPlaybackRuntimeState _playbackSettings;
+    private PlaybackRuntimeState _playbackSettings;
     private DialogueAdvanceDispatcher _dialogueAdvanceDispatcher;
     private Func<double> _getNow;
 
     private double _nextAutoAdvanceAt = double.PositiveInfinity;
 
     public void Initialize(
-        VNPlaybackRuntimeState vnPlaybackSettings,
+        PlaybackRuntimeState playbackState,
         DialogueAdvanceDispatcher dialogueAdvanceDispatcher,
         Func<double> getNow)
     {
-        _playbackSettings = vnPlaybackSettings;
+        _playbackSettings = playbackState;
         _dialogueAdvanceDispatcher = dialogueAdvanceDispatcher;
         _getNow = getNow;
         Disarm();

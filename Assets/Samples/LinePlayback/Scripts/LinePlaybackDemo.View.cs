@@ -17,18 +17,18 @@ public sealed partial class LinePlaybackDemo
     private static readonly Color Info = new(0.36f, 0.80f, 0.92f);
 
     // 한 줄 트랜잭션의 정상 경로 — 지금 단계를 이 줄 위에 칠한다.
-    private static readonly VNLinePresentationPhase[] PhasePath =
+    private static readonly LinePresentationPhase[] PhasePath =
     {
-        VNLinePresentationPhase.LineReceived,
-        VNLinePresentationPhase.LineEnteredCommitted,
-        VNLinePresentationPhase.LineRuntimeStateResolved,
-        VNLinePresentationPhase.VisualRunStarted,
-        VNLinePresentationPhase.DialogueSurfaceResolved,
-        VNLinePresentationPhase.TypewriterReady,
-        VNLinePresentationPhase.TypewriterCompleted,
-        VNLinePresentationPhase.DisplayCommitted,
-        VNLinePresentationPhase.WaitingForAdvance,
-        VNLinePresentationPhase.Completed,
+        LinePresentationPhase.LineReceived,
+        LinePresentationPhase.LineRuntimeStateResolved,
+        LinePresentationPhase.LineEnteredCommitted,
+        LinePresentationPhase.VisualRunStarted,
+        LinePresentationPhase.DialogueSurfaceResolved,
+        LinePresentationPhase.TypewriterReady,
+        LinePresentationPhase.TypewriterCompleted,
+        LinePresentationPhase.DisplayCommitted,
+        LinePresentationPhase.WaitingForAdvance,
+        LinePresentationPhase.Completed,
     };
 
     private GUIStyle _title, _header, _text, _small, _smallWrap, _line, _speaker, _bodyLabel;
@@ -82,12 +82,13 @@ public sealed partial class LinePlaybackDemo
             GUI.color = prev;
         }
 
-        // BGM — 런 수명 커맨드.
-        var bgm = new Rect(r.xMax - 230f, r.y + 6f, 220f, 16f);
-        GUI.Label(bgm, _stage.BgmKey != null ? $"BGM  {_stage.BgmKey}" : "BGM  -", _small);
-        var bar = new Rect(bgm.x + 130f, bgm.y + 4f, 90f, 8f);
+        // BGM — 지금 흐르는 소리. 의도(흘러야 할 곡)는 무대 사진의 bgm[]이다. held = 장면 입구에서 줄 머리까지.
+        MiniBgmPlayer player = _stage.Bgm;
+        var bgm = new Rect(r.xMax - 260f, r.y + 6f, 250f, 16f);
+        GUI.Label(bgm, $"BGM  {player.CurrentKey ?? "-"}{(player.IsHeld ? "  (held)" : "")}", _small);
+        var bar = new Rect(bgm.x + 170f, bgm.y + 4f, 80f, 8f);
         Fill(bar, new Color(1f, 1f, 1f, 0.08f));
-        Fill(new Rect(bar.x, bar.y, bar.width * _stage.BgmVolume, bar.height), Info);
+        Fill(new Rect(bar.x, bar.y, bar.width * player.Volume, bar.height), Info);
     }
 
     private void DrawDialogueBox(Rect r)
@@ -104,7 +105,7 @@ public sealed partial class LinePlaybackDemo
             GUI.Label(new Rect(r.x + 14f, r.y + 32f, r.width - 28f, r.height - 40f), _boxView.GetLineText().VisibleText, _line);
             GUI.color = prev;
 
-            if (_lineFlow.CurrentPhase == VNLinePresentationPhase.WaitingForAdvance && Mathf.Repeat(Time.unscaledTime, 1f) < 0.6f)
+            if (_lineFlow.CurrentPhase == LinePresentationPhase.WaitingForAdvance && Mathf.Repeat(Time.unscaledTime, 1f) < 0.6f)
                 GUI.Label(new Rect(r.xMax - 30f, r.yMax - 24f, 20f, 20f), "v", _speaker);
         }
         else
@@ -112,7 +113,7 @@ public sealed partial class LinePlaybackDemo
             GUI.Label(new Rect(r.x + 14f, r.y + 8f, r.width - 28f, 20f), "(dialogue box hidden)", _small);
         }
 
-        if (_lineState.IsSeekingActive)
+        if (_seekState.IsSeeking)
             GUI.Label(new Rect(r.x + 14f, r.yMax - 22f, r.width - 28f, 18f), "<color=#5ccdeb>seeking - lines pass through unseen, their commands are compressed</color>", _small);
     }
 
@@ -168,23 +169,23 @@ public sealed partial class LinePlaybackDemo
 
     private void DrawLine(Rect r)
     {
-        GUI.Label(new Rect(r.x, r.y, r.width, 18f), "LINE  (VNLinePresentationFlow)", _header);
+        GUI.Label(new Rect(r.x, r.y, r.width, 18f), "LINE  (LinePresentationFlow)", _header);
 
-        VNLinePresentationPhase phase = _lineFlow.CurrentPhase;
+        LinePresentationPhase phase = _lineFlow.CurrentPhase;
         GUI.Label(new Rect(r.x, r.y + 18f, r.width, 18f),
-            $"<b>{phase}</b>   fully shown {YesNo(_lineState.IsLineFullyShown)}   #auto pending {YesNo(_lineState.IsLineAutoAdvancePending)}", _text);
+            $"<b>{phase}</b>   fully shown {YesNo(_lineDisplayState.IsLineFullyShown)}   #auto pending {YesNo(_lineDisplayState.IsLineAutoAdvancePending)}", _text);
 
         // 정상 경로 위의 위치. 경로 밖 단계(SeekPassThrough · Stale)는 따로 칠한다.
         var sb = new System.Text.StringBuilder();
-        foreach (VNLinePresentationPhase step in PhasePath)
+        foreach (LinePresentationPhase step in PhasePath)
         {
             string name = Short(step);
             sb.Append(step == phase ? Paint(name, Accent) : $"<color=#5b606b>{name}</color>").Append(' ');
         }
 
-        if (phase == VNLinePresentationPhase.SeekPassThrough)
+        if (phase == LinePresentationPhase.SeekPassThrough)
             sb.Append(Paint("SeekPassThrough", Info));
-        else if (phase == VNLinePresentationPhase.Stale)
+        else if (phase == LinePresentationPhase.Stale)
             sb.Append(Paint("Stale", Bad));
 
         GUI.Label(new Rect(r.x, r.y + 38f, r.width, 34f), sb.ToString(), _smallWrap);
@@ -205,8 +206,8 @@ public sealed partial class LinePlaybackDemo
             $"session #{_probe.SessionCount}   step {_trace.CurrentStep} [{_trace.CurrentStepLabel}]   host {_status}", _text);
         GUI.Label(new Rect(r.x, r.y + 35f, r.width, 18f),
             $"main routine {(scope.CommandIsPlaying ? "<color=#fbcc59>playing</color>" : "idle")}   " +
-            $"compress {OnOff(scope.ShouldCompressCommandExecution)}   x{scope.TimeScale:0.#}   " +
-            $"seek {OnOff(_lineState.IsSeekingActive)}", _text);
+            $"compress {OnOff(scope.ShouldCompressCommandExecution)}   " +
+            $"seek {OnOff(_seekState.IsSeeking)}   speed {OnOff(_playbackState.IsSpeedUpMode)}", _text);
     }
 
     private void DrawCommands(Rect r)
@@ -291,18 +292,18 @@ public sealed partial class LinePlaybackDemo
 
     // ───────────────────────────── 도구 ─────────────────────────────
 
-    private static string Short(VNLinePresentationPhase phase) => phase switch
+    private static string Short(LinePresentationPhase phase) => phase switch
     {
-        VNLinePresentationPhase.LineReceived => "Received",
-        VNLinePresentationPhase.LineEnteredCommitted => "Entered",
-        VNLinePresentationPhase.LineRuntimeStateResolved => "Resolved",
-        VNLinePresentationPhase.VisualRunStarted => "VisualRun",
-        VNLinePresentationPhase.DialogueSurfaceResolved => "Surface",
-        VNLinePresentationPhase.TypewriterReady => "TypeReady",
-        VNLinePresentationPhase.TypewriterCompleted => "Typed",
-        VNLinePresentationPhase.DisplayCommitted => "Displayed",
-        VNLinePresentationPhase.WaitingForAdvance => "Waiting",
-        VNLinePresentationPhase.Completed => "Completed",
+        LinePresentationPhase.LineReceived => "Received",
+        LinePresentationPhase.LineRuntimeStateResolved => "Resolved",
+        LinePresentationPhase.LineEnteredCommitted => "Entered",
+        LinePresentationPhase.VisualRunStarted => "VisualRun",
+        LinePresentationPhase.DialogueSurfaceResolved => "Surface",
+        LinePresentationPhase.TypewriterReady => "TypeReady",
+        LinePresentationPhase.TypewriterCompleted => "Typed",
+        LinePresentationPhase.DisplayCommitted => "Displayed",
+        LinePresentationPhase.WaitingForAdvance => "Waiting",
+        LinePresentationPhase.Completed => "Completed",
         _ => phase.ToString(),
     };
 
@@ -324,7 +325,7 @@ public sealed partial class LinePlaybackDemo
         if (line.Contains("OVERLAP") || line.Contains("LATE WRITE") || line.Contains("STALE WRITE") || line.Contains("MISMATCH"))
             return Paint(line, Bad);
 
-        if (line.Contains("refused") || line.Contains("discarded"))
+        if (line.Contains("refused") || line.Contains("discarded") || line.Contains("waits"))
             return Paint(line, Accent);
 
         if (line.Contains("session") || line.Contains("rollback") || line.Contains("jump"))

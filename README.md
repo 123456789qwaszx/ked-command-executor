@@ -12,16 +12,16 @@
 | | 무엇 |
 |---|---|
 | `Base/` | `CommandBase`(스텝 수명 기본) · `ClaimTweenCommandBase`(ResolveTargets → ClaimTarget → 트윈 → Commit / Skip / 스텝 경계 가속) · `CanvasFadeCommandBase` · `CommandSpecBase` · `INodeCommandFactory` |
-| `Execution/` | `CommandExecutor`(MonoBehaviour 호스트) · `SequencePlayer` · `ISequenceCommand` · `SkipPolicy` · 포트(`CommandRuntimePorts.cs`) |
-| 루트 | `CommandRunScope`(스텝/런 수명 · 취소 · 압축 · 시간 배율) · `LifetimeScope` · `PresentationScopeSession` · `CompositeCommandFactory` · `SignalLatch` · Unity 포트 구현(`UnityInputSource` · `UnityTimeSource` · `UnitySignalBus`) |
+| `Execution/` | `CommandExecutor`(MonoBehaviour 호스트) · `SequencePlayer` · `ISequenceCommand` · `SkipPolicy` · 포트(`CommandRuntimePorts.cs` — `ICommandPacePolicy` 하나) |
+| 루트 | `CommandRunScope`(스텝 수명 · 취소 · 압축) · `LifetimeScope` · `PresentationScopeSession` · `CompositeCommandFactory` |
 
 ## 무엇을 모르나
 
 - **무대를 모른다.** 리그·배경·cast·shot 타입이 여기 없다. 무대가 필요한 커맨드는 생성자로 받는다 — 팩토리가 넘긴다.
-- **재생을 모른다.** 자동·속도·빨리 넘기기·시크 같은 VN 깃발이 없다. 실행기가 재생에게 묻는 것은 `ICommandPacePolicy` 둘뿐이다 — 실행을 **압축**할지, **시간 배율**.
+- **재생을 모른다.** 자동·속도·빨리 넘기기·시크 같은 VN 깃발이 없다. 실행기가 재생에게 묻는 것은 `ICommandPacePolicy` 하나뿐이다 — 실행을 **압축**할지(트윈을 즉시 확정). 연출을 빠르게 하는 시간 배율은 없다 — 속도 올리기는 재생이 타자기에서만 한다.
 - **Yarn을 모른다.** 대본 문법은 무대의 `StageCommandParser`가 안다.
 
-밖에 요구할 것이 생기면 `Execution/CommandRuntimePorts.cs`에 인터페이스를 두고, 구현은 바깥이 갖는다(`IInputSource` · `ITimeSource` · `ISignalBus` · `ISignalLatch` · `IUIThemePatchPort` · `ICommandPacePolicy`).
+밖에 요구할 것이 생기면 `Execution/CommandRuntimePorts.cs`에 인터페이스를 두고, 구현은 바깥이 갖는다. 지금은 `ICommandPacePolicy` 하나다 — 신호 · 시간 · 입력 · 테마 포트와 런 수명은 2026-11-03에 걷었다(쓰는 곳이 없었다).
 
 ## 어떻게 쓰나
 
@@ -33,9 +33,9 @@
 
 [Line Playback Demo](Assets/Samples/LinePlayback/README.md) — `Assets/Samples/LinePlayback/Scenes/LinePlaybackDemo.unity`
 
-`ked-presentation-runtime`의 재생 계층(`CustomLinePresenter` · `VNLinePresentationFlow` · `YarnPlaybackDriver` · `YarnCommandBridge` · 재생 제어 · 호스트)을
-구조 그대로 옮겨, 최소한의 Yarn 흉내(`MiniYarn`) 위에서 돌린다. 명령은 쌓였다가 다음 줄에서 한 스텝으로 재생되고,
-롤백 · 빨리 넘기기 · 스킵 · 종료 속에서 스텝 경계마다 무대를 순수 모델과 맞춰 본다.
+`ked-presentation-runtime`의 재생 계층(`Playback/` — `CustomLinePresenter` · `LinePresentationFlow` · `YarnPlaybackDriver` · `YarnCommandBridge` · 재생 제어 · 재생 단위)을
+구조 그대로 옮겨, 최소한의 Yarn 흉내(`MiniYarn`) 위에서 노드 하나를 돌린다(호스트는 예제 전용 `DemoPlaybackHost`). 명령은 쌓였다가 다음 줄에서 한 스텝으로 재생되고,
+롤백 · 빨리 넘기기 · 스킵 · 종료 속에서 스텝 경계마다 무대를 순수 모델과 맞춰 본다. BGM은 장면 안에서 완결되고(Hold / Release), 속도 모드는 타자기만 빠르게 한다.
 
 실행기의 공개 API만 쓰고(어셈블리 `LinePlayback.Sample` → `Ked.CommandExecutor`), 복사 반입 대상이 아니다 — 반입은 `Assets/Ked.CommandExecutor/`만 가져간다.
 

@@ -42,7 +42,7 @@ public sealed class MiniPauseSpec : CommandSpecBase
     public override string ToString() => $"pause {Fmt.Seconds(seconds)}";
 }
 
-// 런 수명 — 줄 경계를 넘어 런이 끝날 때까지(또는 stop_bgm까지) 흐른다.
+// 곡을 정하기만 한다 — 소리는 무대의 BGM 플레이어가 흘린다(스텝 경계와 무관).
 [Serializable]
 public sealed class MiniBgmSpec : CommandSpecBase
 {

@@ -1,6 +1,6 @@
 using System.Threading.Tasks;
 
-// 원본과 같다. 바뀐 곳: 이어하기(BeginResume) · 시크 조회/포기(진행 호스트용) 없음.
+// 원본과 같다. 바뀐 곳: 이어하기(BeginResume) · 진행 호스트용 시크 조회/포기(IsSeeking · AbandonSeek) · 선택 기록 없음.
 
 /// <summary>
 /// 재생 단위 하나에 필요한 무대 쪽 동작. ScenePresentation이 구현한다.

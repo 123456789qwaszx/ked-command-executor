@@ -1,7 +1,7 @@
 using UnityEngine;
 
 // 스펙 → 커맨드. 실행기가 모르는 것(무대의 대상, 장부)을 커맨드 생성자로 넘기는 자리다.
-// 스펙의 wait를 WaitForCompletion으로 옮기는 것도, 장부에 수명(Wait · Step · Run)을 적는 것도 여기서 한다.
+// 스펙의 wait를 WaitForCompletion으로 옮기는 것도, 장부에 수명(Wait · Step)을 적는 것도 여기서 한다.
 public sealed class MiniCommandFactory : INodeCommandFactory
 {
     private readonly MiniStage _stage;
@@ -45,7 +45,7 @@ public sealed class MiniCommandFactory : INodeCommandFactory
                 return true;
 
             case MiniBgmSpec bgm:
-                command = new MiniBgmCommand(_stage, bgm, _trace.Register(bgm.ToString(), MiniTrace.Lifetime.Run));
+                command = new MiniBgmCommand(_stage, bgm, Register(bgm));
                 return true;
 
             case MiniStopBgmSpec stopBgm:

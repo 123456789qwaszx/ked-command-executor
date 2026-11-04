@@ -3,10 +3,10 @@ using UnityEngine;
 
 // 화면에 그릴 장부. 실행기는 무엇이 돌고 있는지 밖에 알리지 않는다 — 지나간 쪽이 각자 적는다:
 //   팩토리 → Register(Pending) / 커맨드 → Enter · Complete · Skip · Finish / 호스트 → CancelUnfinished
-// 수명(Wait · Step · Run)은 팩토리가 커맨드를 만들 때 정해 적는다.
+// 수명(Wait · Step)은 팩토리가 커맨드를 만들 때 정해 적는다. 실행기의 수명은 스텝 하나뿐이다.
 public sealed class MiniTrace
 {
-    public enum Lifetime { Wait, Step, Run }
+    public enum Lifetime { Wait, Step }
 
     public enum CommandState { Pending, Running, Completed, Skipped, Finished, Cancelled, NotEntered }
 
@@ -53,11 +53,8 @@ public sealed class MiniTrace
         public void Complete() => End(CommandState.Completed, null);
         public void Skip() => End(CommandState.Skipped, null);
 
-        // 스텝 경계(CleanupStep(Finish))나 런 경계에서 최종 상태로 보내졌다.
+        // 스텝 경계(CleanupStep(Finish))에서 최종 상태로 보내졌다.
         public void Finish(string why) => End(CommandState.Finished, why);
-
-        // 런 정리(Cancel)가 커맨드 자신의 정리 훅을 불렀다 — 런 수명 커맨드만 해당.
-        public void Cancel(string why) => End(CommandState.Cancelled, why);
 
         internal void Interrupt()
         {
@@ -134,14 +131,11 @@ public sealed class MiniTrace
     }
 
     // 스텝 경계에서 메인 루틴이 아직 붙들고 있는 일이 있나 — 진행 중인 대기 명령이나, 아직 진입하지 못한 명령.
-    // 배경 루틴은 여기 들지 않는다: 경계의 CleanupStep(Finish)가 끝내 준다. 런 수명은 원래 경계를 넘는다.
+    // 배경 루틴은 여기 들지 않는다: 경계의 CleanupStep(Finish)가 끝내 준다.
     public bool HasForegroundWorkInFlight(out string what)
     {
         foreach (Entry entry in _entries)
         {
-            if (entry.Lifetime == Lifetime.Run)
-                continue;
-
             if (entry.State == CommandState.Pending ||
                 (entry.State == CommandState.Running && entry.Lifetime == Lifetime.Wait))
             {
@@ -159,7 +153,7 @@ public sealed class MiniTrace
     {
         foreach (Entry entry in _entries)
         {
-            if (entry.Lifetime != Lifetime.Run && (entry.IsRunning || entry.State == CommandState.Pending))
+            if (entry.IsRunning || entry.State == CommandState.Pending)
                 return true;
         }
 

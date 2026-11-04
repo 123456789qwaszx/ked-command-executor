@@ -8,7 +8,7 @@ namespace MiniYarn
 {
     // Yarn Spinner의 YarnTask 흉내 — System.Threading.Tasks.Task를 감싼 awaitable.
     //
-    // 원본 코드(CustomLinePresenter · VNLinePresentationFlow …)를 고치지 않고 옮겨 오려면 `async YarnTask`가
+    // 원본 코드(CustomLinePresenter · LinePresentationFlow …)를 고치지 않고 옮겨 오려면 `async YarnTask`가
     // 그대로 컴파일돼야 한다. 그래서 메서드 빌더를 붙였다 — 안쪽은 AsyncTaskMethodBuilder 그대로다.
     // await의 이어짐은 Unity 메인 스레드(UnitySynchronizationContext)로 돌아온다.
     [AsyncMethodBuilder(typeof(YarnTaskMethodBuilder))]

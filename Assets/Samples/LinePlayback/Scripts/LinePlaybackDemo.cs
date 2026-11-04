@@ -2,13 +2,14 @@ using MiniYarn;
 using UnityEngine;
 
 // Line Playback Demo의 조립 — ked-presentation-runtime의 PresentationAssembler + PresentationRuntime.AttachHost 자리.
-// 조립 순서와 연결은 원본을 그대로 따른다. 다른 것은 무대(MiniStage) · 대본(MiniYarn) · 화면(IMGUI)뿐이다.
+// 조립 순서와 연결은 원본을 그대로 따른다. 다른 것은 무대(MiniStage) · 대본(MiniYarn) · 화면(IMGUI) · 호스트(DemoPlaybackHost)뿐이다.
 //
 //   DemoScript ─ DialogueRunner(MiniYarn) ─┬─ YarnCommandBridge ─ YarnPlaybackDriver(쌓기)
-//                                          └─ CustomLinePresenter ─ VNLinePresentationFlow ─ PlayCollected → CommandExecutor.PlaySpecs
-//   PresentationScopeSession(executor, PresentationSessionContext)   ← 빨리 넘기기 · 시크 = 압축, 속도 모드 = 시간 배율
-//   NodePlaybackHost ─ PlaybackUnit ─ ScenePresentation             ← 런 수명(열기 · 정지 · 루트부터 다시)
-//   VNAdvanceInputPoller ─ DialogueAdvanceDispatcher(AdvanceGate) · VNFeatureController(롤백 · 스킵 · 오토 · 속도)
+//                                          └─ CustomLinePresenter ─ LinePresentationFlow ─ PlayCollected → CommandExecutor.PlaySpecs
+//   PresentationScopeSession(executor, PresentationSessionContext)   ← 빨리 넘기기 · 시크 = 압축(속도 모드는 타자기만)
+//   DemoPlaybackHost ─ PlaybackUnit ─ ScenePresentation              ← 재생 단위의 수명(열기 · 정지 · 루트부터 다시)
+//   AdvanceInputPoller ─ DialogueAdvanceDispatcher(AdvanceGate) · PlaybackFeatureController(롤백 · 스킵 · 오토 · 속도)
+//   SceneBgmController ─ MiniStage.Bgm                                ← 장면 입구에서 Hold, 줄 머리에서 Release
 [DisallowMultipleComponent]
 public sealed partial class LinePlaybackDemo : MonoBehaviour
 {
@@ -16,7 +17,7 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
     [SerializeField] private string startNode = DemoScript.NodeName;
 
     [Header("Playback")]
-    [SerializeField] private VNPlaybackSettings playbackSettings = new();
+    [SerializeField] private PlaybackSettings playbackSettings = new();
 
     [Header("View")]
     [Tooltip("대사 글꼴. 비우면 IMGUI 기본 글꼴(OS 글꼴로 대체)을 쓴다. 한글이 네모로 보이면 한글 글꼴을 넣는다.")]
@@ -30,37 +31,40 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
     private MiniLifecycleAudit _audit;
     private LifecycleProbe _probe;
 
-    private VNPlaybackRuntimeState _playbackState;
-    private VNLinePresentationState _lineState;
+    private PlaybackRuntimeState _playbackState;
+    private SeekState _seekState;
+    private LineDisplayState _lineDisplayState;
     private RollbackHistory _rollbackHistory;
     private BacklogRecorder _backlog;
 
     private DialogueRunner _runner;
     private ImguiDialogueBoxView _boxView;
-    private VNLinePresentationFlow _lineFlow;
+    private LinePresentationFlow _lineFlow;
 
     private DialogueAdvanceDispatcher _dispatcher;
     private AdvanceGate _gate;
-    private VNFeatureController _features;
-    private NodePlaybackHost _host;
+    private PlaybackFeatureController _features;
+    private DemoPlaybackHost _host;
 
     private int _playRequest;
     private string _status = "idle";
 
+    // 빨리 넘기기 · 스킵이 메인 루틴을 기다리기 시작했다고 한 번 적었나(매 프레임 두드리므로).
+    private bool _skipWaitLogged;
+
     private void Awake()
     {
-        PresentationClock.UnscaledTimeScale = 1f;
-
         if (!TryGetComponent(out _executor))
             _executor = gameObject.AddComponent<CommandExecutor>();
 
         // 샘플 무대 · 장부 · 감사
         _trace = new MiniTrace();
-        _stage = new MiniStage(_trace);
+        _stage = new MiniStage(_trace, this);
         _audit = new MiniLifecycleAudit(new MiniStageModel(_stage), _trace);
 
-        _playbackState = new VNPlaybackRuntimeState { PlaybackSettings = playbackSettings };
-        _lineState = new VNLinePresentationState();
+        _playbackState = new PlaybackRuntimeState { PlaybackSettings = playbackSettings };
+        _seekState = new SeekState();
+        _lineDisplayState = new LineDisplayState();
         _rollbackHistory = new RollbackHistory();
         _backlog = new BacklogRecorder();
         _dispatcher = new DialogueAdvanceDispatcher();
@@ -72,7 +76,7 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
         _executor.Initialize(new CompositeCommandFactory(new MiniCommandFactory(_stage, _trace)));
         _scopeSession = new PresentationScopeSession(
             _executor,
-            new PresentationSessionContext(_playbackState, _lineState));
+            new PresentationSessionContext(_playbackState, _seekState));
 
         // ── BootstrapYarn ──
         _runner = gameObject.AddComponent<DialogueRunner>();
@@ -85,16 +89,19 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
 
         _ = new YarnCommandBridge(_runner, playbackDriver, new MiniStageCommandParser());
 
-        var lineBoundary = new VNYarnLineBoundary(_backlog, _rollbackHistory, _lineState);
+        var lineBoundary = new YarnLineBoundary(_backlog, _rollbackHistory);
         var typewriter = new DemoTypewriter();
+        var sceneBgm = new SceneBgmController(_stage.Bgm);
 
-        _lineFlow = new VNLinePresentationFlow(
+        _lineFlow = new LinePresentationFlow(
             lineBoundary,
-            _lineState,
+            _lineDisplayState,
+            _seekState,
             boxPresentation,
             typewriter,
             playbackDriver,
-            new LineHurrySpeedController(typewriter));
+            new LineHurrySpeedController(typewriter),
+            sceneBgm);
 
         var linePresenter = gameObject.AddComponent<CustomLinePresenter>();
         linePresenter.Initialize(_runner, _lineFlow, typewriter, _playbackState);
@@ -104,10 +111,12 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
             new YarnEpisodeNodeRunner(_runner),
             _rollbackHistory,
             linePresenter,
+            sceneBgm,
             _stage,
+            boxPresentation,
             _scopeSession,
             episodeSkip,
-            _lineState,
+            _seekState,
             playbackDriver,
             _probe);
 
@@ -119,9 +128,10 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
         var rapidSkip = new RapidSkipController(_dispatcher);
         episodeSkip.Initialize(_dispatcher);
 
-        _features = new VNFeatureController(
+        _features = new PlaybackFeatureController(
             _playbackState,
-            _lineState,
+            _lineDisplayState,
+            _seekState,
             typewriter,
             _backlog,
             autoAdvance,
@@ -129,14 +139,14 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
             episodeSkip,
             _rollbackHistory);
 
-        _gate = new AdvanceGate(_playbackState, _lineState, _scopeSession);
+        _gate = new AdvanceGate(_playbackState, _seekState, _scopeSession);
         _gate.Rejected += OnAdvanceRejected;
-        _dispatcher.Initialize(_gate, _runner, _lineState);
+        _dispatcher.Initialize(_gate, _runner, _lineDisplayState);
 
         // ── PresentationRuntime.AttachHost ──
-        _host = new NodePlaybackHost(new PlaybackUnit(scenePresentation, _backlog, _rollbackHistory));
+        _host = new DemoPlaybackHost(new PlaybackUnit(scenePresentation, _backlog, _rollbackHistory));
 
-        var inputPoller = gameObject.AddComponent<VNAdvanceInputPoller>();
+        var inputPoller = gameObject.AddComponent<AdvanceInputPoller>();
         inputPoller.Initialize(_dispatcher, _features, _host);
     }
 
@@ -144,12 +154,17 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
 
     private void Update()
     {
-        // VNAdvanceInputPoller가 Space · Ctrl · S · A · R을 읽는다. 원본에서 메뉴가 하는 둘만 여기서.
+        // AdvanceInputPoller가 Space · Ctrl · S · A · R을 읽는다. 원본에서 메뉴가 하는 둘만 여기서.
         if (Input.GetKeyDown(KeyCode.K))
             RequestSkip();
 
         if (Input.GetKeyDown(KeyCode.Escape))
             Exit();
+
+        CommandRunScope scope = _scopeSession.CurrentScope;
+
+        if (_skipWaitLogged && (scope == null || !scope.CommandIsPlaying))
+            _skipWaitLogged = false;
 
         _probe.Tick();
     }
@@ -173,7 +188,7 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
             _status = completed ? "node complete" : "exited";
     }
 
-    // 원본 VNAdvanceInputPoller.PollFeatureToggles의 롤백과 같은 순서 — 표적을 정한 뒤 호스트가 루트부터 다시 돈다.
+    // 원본 AdvanceInputPoller.PollFeatureToggles의 롤백과 같은 순서 — 표적을 정한 뒤 호스트가 루트부터 다시 돈다.
     private async void RequestRollback()
     {
         if (!_host.IsRunning)
@@ -210,7 +225,7 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
         if (!_host.IsRunning)
             return;
 
-        _trace.Write("exit - NodePlaybackHost.ExitAsync");
+        _trace.Write("exit - DemoPlaybackHost.ExitAsync");
         await _host.ExitAsync();
     }
 
@@ -243,8 +258,20 @@ public sealed partial class LinePlaybackDemo : MonoBehaviour
 
     private void OnAdvanceRejected(AdvanceRequestKind kind, string reason)
     {
-        // 사람의 요청만 적는다(자동 · 빨리 넘기기는 매 프레임 두드린다).
-        if (kind == AdvanceRequestKind.User && (reason == "cps_node_busy" || reason == "seek_active"))
-            _trace.Write($"advance refused - {reason}");
+        // 사람의 요청은 그대로 적는다.
+        if (kind == AdvanceRequestKind.User)
+        {
+            if (reason == "cps_node_busy" || reason == "seek_active")
+                _trace.Write($"advance refused - {reason}");
+
+            return;
+        }
+
+        // 빨리 넘기기 · 스킵은 매 프레임 두드린다 — 메인 루틴을 기다리기 시작할 때 한 번만.
+        if (kind == AdvanceRequestKind.RapidSkip && reason == "cps_node_busy" && !_skipWaitLogged)
+        {
+            _skipWaitLogged = true;
+            _trace.Write("rapid skip / skip waits - main routine busy (cps_node_busy)");
+        }
     }
 }

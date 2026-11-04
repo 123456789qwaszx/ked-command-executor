@@ -1,6 +1,5 @@
 using System;
 using System.Threading;
-using UnityEngine.Events;
 
 namespace MiniYarn
 {
@@ -39,7 +38,4 @@ namespace MiniYarn
         public CancellationToken NextContentToken;
         public CancellationToken HurryUpToken;
     }
-
-    [Serializable]
-    public class UnityEventString : UnityEvent<string> { }
 }

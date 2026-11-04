@@ -13,11 +13,11 @@ public interface IPlaybackStepProbe
 
 // ked-presentation-runtime의 YarnPlaybackDriver를 옮긴 것.
 //
-// Yarn이 건넨 명령은 실행되지 않고 여기 쌓인다(Enqueue). VNLinePresentationFlow가 다음 줄에 들어가며
+// Yarn이 건넨 명령은 실행되지 않고 여기 쌓인다(Enqueue). LinePresentationFlow가 다음 줄에 들어가며
 // PlayCollected를 부르면, 쌓인 것 전부가 그 줄의 스텝 하나로 재생된다 — 실행기의 PlaySpecs가 앞 스텝을
 // CleanupStep(Finish)로 정리한 뒤 새 커맨드를 진입시킨다.
 //
-// 바뀐 곳: [샘플] 표시가 붙은 관측점 두 줄.
+// 바뀐 곳: [샘플] 표시가 붙은 관측점. 줄 머리 알림(LineHeadPlayed — 블러 의도) · Collected(보이스 키 찾기) 없음.
 public sealed class YarnPlaybackDriver
 {
     private readonly CommandExecutor _executor;
@@ -42,20 +42,19 @@ public sealed class YarnPlaybackDriver
         var specs = new List<CommandSpecBase>(_collectedSpecs);
         _collectedSpecs.Clear();
 
+        // 커맨드가 0개여도 PlaySpecs가 스텝 경계(CleanupStep)를 연다 — 여기서 따로 부르지 않는다.
+        CommandRunScope scope = CurrentScope;
+
         if (_probe != null)
         {
             // [샘플] 앞 스텝 정리를 PlaySpecs보다 먼저 해서, 정리된 무대를 감사가 볼 수 있게 한다.
             //        PlaySpecs 안의 같은 정리는 이미 빈 장부를 만나 아무것도 하지 않는다 — 실행 결과는 원본과 같다.
             _probe.BeforeStepBoundary();
-            CurrentScope?.CleanupStep(CleanupPolicy.Finish);
+            scope?.CleanupStep(CleanupPolicy.Finish);
             _probe.OnStepStarting(specs);
         }
-        else if (specs.Count == 0)
-        {
-            CurrentScope?.CleanupStep(CleanupPolicy.Finish);
-        }
 
-        _executor.PlaySpecs(specs, CurrentScope);
+        _executor.PlaySpecs(specs, scope);
     }
 
     // 쌓인 명령을 실행하지 않고 버린다. 버린 것이 있으면 개수와 요약("이름×개수, …")을 돌려준다(로그용).

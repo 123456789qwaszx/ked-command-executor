@@ -32,8 +32,6 @@ namespace MiniYarn
                 => new(null, new LocalizedLine(lineId, speaker, text, tags));
         }
 
-        public UnityEventString onNodeStart = new();
-
         private IReadOnlyList<Content> _contents = Array.Empty<Content>();
         private Action<string, string[]> _commandHandler;
         private DialoguePresenterBase _presenter;
@@ -65,7 +63,7 @@ namespace MiniYarn
 
             await _presenter.OnDialogueStartedAsync();
 
-            RunAsync(nodeName, _dialogueCts.Token, _completion).Forget();
+            RunAsync(_dialogueCts.Token, _completion).Forget();
         }
 
         public async YarnTask Stop()
@@ -84,10 +82,9 @@ namespace MiniYarn
 
         public void RequestHurryUpLine() => _hurryCts?.Cancel();
 
-        private async YarnTask RunAsync(string nodeName, CancellationToken token, YarnTaskCompletionSource completion)
+        // 노드 이름은 보지 않는다 — 내용은 하나(DemoScript)뿐이다.
+        private async YarnTask RunAsync(CancellationToken token, YarnTaskCompletionSource completion)
         {
-            onNodeStart?.Invoke(nodeName);
-
             for (int i = 0; i < _contents.Count && !token.IsCancellationRequested; i++)
             {
                 Content content = _contents[i];
