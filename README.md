@@ -2,8 +2,8 @@
 
 > 연출 커맨드 하나의 **수명**을 돌리는 실행기. 커맨드가 무엇을 하는지(무대)도, 누가 언제 시키는지(재생)도 모른다.
 
-`ked-presentation-runtime`에서 떼어 낸 세 조각 중 하나다 — 실행기 · 무대([ked-stage-runtime](https://github.com/123456789qwaszx/ked-stage-runtime)) · 재생([ked-presentation-runtime](https://github.com/123456789qwaszx/ked-presentation-runtime)).
-가른 근거는 재생 저장소의 `docs/PLAN_stage-seam.md`에 있다.
+원본은 [ked-presentation-runtime](https://github.com/123456789qwaszx/ked-presentation-runtime)이다. 이 저장소는 그중 **실행기**만 따로 보이려고 떼어 둔 분리본이다 —
+무대는 [ked-stage-runtime](https://github.com/123456789qwaszx/ked-stage-runtime)에 같은 식으로 떼어 두었다. 가른 근거는 원본의 `docs/PLAN_stage-seam.md`에 있다.
 
 ## 무엇이 있나
 
@@ -37,12 +37,13 @@
 구조 그대로 옮겨, 최소한의 Yarn 흉내(`MiniYarn`) 위에서 노드 하나를 돌린다(호스트는 예제 전용 `DemoPlaybackHost`). 명령은 쌓였다가 다음 줄에서 한 스텝으로 재생되고,
 롤백 · 빨리 넘기기 · 스킵 · 종료 속에서 스텝 경계마다 무대를 순수 모델과 맞춰 본다. BGM은 장면 안에서 완결되고(Hold / Release), 속도 모드는 타자기만 빠르게 한다.
 
-실행기의 공개 API만 쓰고(어셈블리 `LinePlayback.Sample` → `Ked.CommandExecutor`), 복사 반입 대상이 아니다 — 반입은 `Assets/Ked.CommandExecutor/`만 가져간다.
+실행기의 공개 API만 쓴다(어셈블리 `LinePlayback.Sample` → `Ked.CommandExecutor`). 예제는 이 저장소에만 있다 — 원본의 재생 계층을 옮겨 온 미니어처다.
 
-## 다른 저장소로 가져가기
+## 원본과의 관계
 
-패키지가 아니다. **복사 반입**이다 — `Assets/Ked.CommandExecutor/`를 `.meta`까지 통째로 복사하고, 반입한 쪽의 `Documentation~/vendoring.md`에 원본 커밋을 적는다.
-스크립트 GUID가 같아야 씬·프리팹의 `CommandExecutor` 참조가 이어진다. 여기가 원본이다. 사본에서 먼저 고쳤으면 여기에도 같은 손을 댄다.
+패키지가 아니다. `Assets/Ked.CommandExecutor/`는 원본(ked-presentation-runtime)의 같은 폴더를 `.meta`까지 같은 한 벌로 따라간다.
+스크립트 GUID가 같아야 씬·프리팹의 `CommandExecutor` 참조가 이어진다. 고치는 곳은 원본이고, 고친 뒤 이쪽을 맞춘다.
+지금 어느 판인지는 원본의 `Assets/Ked.CommandExecutor/Documentation~/vendoring.md`에 적는다.
 
 ## 의존
 
