@@ -11,7 +11,7 @@
 
 | | 무엇 |
 |---|---|
-| `Base/` | `CommandBase`(스텝 수명 기본) · `ClaimTweenCommandBase`(ResolveTargets → ClaimTarget → 트윈 → Commit / Skip / 스텝 경계 가속) · `CanvasFadeCommandBase` · `CommandSpecBase` · `INodeCommandFactory` |
+| `Base/` | `CommandBase`(스텝 수명 기본) · `ClaimTweenCommandBase`(ResolveRefs → ClaimTarget → 트윈 → Commit / Skip / 스텝 경계 가속) · 확정 때 함께 풀 예약(`CommitReleases`) · `CommandSpecBase` · `INodeCommandFactory` |
 | `Execution/` | `CommandExecutor`(MonoBehaviour 호스트) · `SequencePlayer` · `ISequenceCommand` · `SkipPolicy` · 포트(`CommandRuntimePorts.cs` — `ICommandPacePolicy` 하나) |
 | 루트 | `CommandRunScope`(스텝 수명 · 취소 · 압축) · `LifetimeScope` · `PresentationScopeSession` · `CompositeCommandFactory` |
 

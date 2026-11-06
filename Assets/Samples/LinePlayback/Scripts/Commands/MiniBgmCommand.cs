@@ -29,9 +29,10 @@ public sealed class MiniBgmCommand : CommandBase
         yield break;
     }
 
-    protected override void OnSkip(CommandRunScope scope)
+    // 압축 진입은 Execute 안에서 취소 검사 직후 동기로 불린다 — 지금 활성 세션이 곧 자기 세션이다.
+    protected override void OnSkip()
     {
-        _stage.Write(_trace, scope, () => _stage.Bgm.Play(_key, _fade, isSkipping: true));
+        _stage.Write(_trace, _stage.ActiveScope, () => _stage.Bgm.Play(_key, _fade, isSkipping: true));
         _trace.Skip();
     }
 }
@@ -59,9 +60,9 @@ public sealed class MiniStopBgmCommand : CommandBase
         yield break;
     }
 
-    protected override void OnSkip(CommandRunScope scope)
+    protected override void OnSkip()
     {
-        _stage.Write(_trace, scope, () => _stage.Bgm.Stop(_fade, isSkipping: true));
+        _stage.Write(_trace, _stage.ActiveScope, () => _stage.Bgm.Stop(_fade, isSkipping: true));
         _trace.Skip();
     }
 }

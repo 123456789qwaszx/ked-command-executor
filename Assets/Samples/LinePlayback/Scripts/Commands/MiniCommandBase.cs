@@ -72,15 +72,16 @@ public abstract class MiniCommandBase : CommandBase
         Trace.Complete();
     }
 
-    protected override void OnSkip(CommandRunScope scope)
+    // 압축 진입은 Execute 안에서 취소 검사 직후 동기로 불린다 — 지금 활성 세션이 곧 자기 세션이다.
+    protected override void OnSkip()
     {
-        _scope = scope;
+        _scope = Stage.ActiveScope;
         Finish();
         Trace.Skip();
     }
 
     // 자연 완료 뒤에도 다음 스텝 경계에서 한 번 더 불린다(스텝 수명 장부에 남아 있으므로). 끝난 커맨드는 할 일이 없다.
-    protected override void OnStepLifetimeFinished(CommandRunScope scope)
+    protected override void OnStepLifetimeFinished()
     {
         if (!_running)
             return;
